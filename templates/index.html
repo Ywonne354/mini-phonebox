@@ -1,193 +1,262 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mini PhoneBox</title>
-  <style>
-    * {
-      box-sizing: border-box;
-    }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      padding: 20px 16px;
-      font-family: "Segoe UI", Arial, sans-serif;
-      background: #000c31;
-      color: #f8fafc;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
-    .panel {
-      width: 100%;
-      max-width: 440px;
-      background: #09163d;
-      border: 1px solid rgba(212, 168, 75, 0.55);
-      border-radius: 16px;
-      padding: 22px 18px;
-      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
-    }
-    .header {
-      text-align: center;
-      margin-bottom: 18px;
-    }
-    .badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.8px;
-      color: #e2b857;
-      border: 1px solid rgba(226, 184, 87, 0.55);
-      border-radius: 999px;
-      padding: 4px 12px;
-      margin-bottom: 10px;
-    }
-    h1 {
-      margin: 0;
-      font-size: 24px;
-    }
-    .stats, .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-      margin-bottom: 14px;
-    }
-    .card {
-      background: #050f2e;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 12px;
-      padding: 14px 10px;
-      text-align: center;
-    }
-    .label {
-      font-size: 11px;
-      letter-spacing: 0.7px;
-      color: #94a3b8;
-    }
-    .value {
-      font-size: 26px;
-      font-weight: 700;
-      color: #34d399;
-      margin-top: 4px;
-    }
-    .sub {
-      font-size: 12px;
-      color: #cbd5e1;
-      margin-top: 4px;
-    }
-    button {
-      background: #0f2156;
-      color: #f8fafc;
-      border: 1px solid rgba(226, 184, 87, 0.45);
-      border-radius: 12px;
-      padding: 18px 10px;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: transform 0.1s ease, background 0.15s ease;
-    }
-    button:hover {
-      background: #162e73;
-    }
-    button:active {
-      transform: scale(0.97);
-      background: #1b3a91;
-    }
-    .status-box {
-      margin-top: 4px;
-      background: #050f2e;
-      border-left: 3px solid #34d399;
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-size: 12.5px;
-      color: #34d399;
-      text-align: center;
-      min-height: 38px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .status-box.error {
-      border-left-color: #f59e0b;
-      color: #fbbf24;
-    }
-  </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini PhoneBox v0.2</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
-  <main class="panel">
-    <div class="header">
-      <div class="badge">LOKAL &bull; FLASK MVP</div>
+  <header>
+    <div class="title-wrap">
       <h1>Mini PhoneBox</h1>
+      <span>OBS Remote Panel &bull; v0.2</span>
     </div>
+    <div id="obsBadge" class="badge disconnected">OBS: TERPUTUS</div>
+  </header>
 
-    <section class="stats">
-      <div class="card">
-        <div class="label">CPU</div>
-        <div class="value" id="cpu">--%</div>
+  <section class="card">
+    <div class="card-title">Sistem Laptop</div>
+    <div class="metrics">
+      <div class="metric-box">
+        <div class="metric-head">
+          <span>CPU</span>
+          <span class="metric-val" id="cpuVal">--%</span>
+        </div>
+        <div class="bar"><div id="cpuBar"></div></div>
       </div>
-      <div class="card">
-        <div class="label">RAM</div>
-        <div class="value" id="ram">--%</div>
-        <div class="sub" id="ram-detail">-- / -- GB</div>
+      <div class="metric-box">
+        <div class="metric-head">
+          <span>RAM</span>
+          <span class="metric-val" id="ramVal">--%</span>
+        </div>
+        <div class="bar"><div id="ramBar"></div></div>
+        <div class="ram-detail" id="ramDetail">-- / -- GB</div>
       </div>
-    </section>
+    </div>
+  </section>
 
-    <section class="grid">
-      <button onclick="kirimAksi('browser')">Browser</button>
-      <button onclick="kirimAksi('explorer')">Explorer</button>
-      <button onclick="kirimAksi('notepad')">Notepad</button>
-      <button onclick="kirimAksi('calc')">Kalkulator</button>
-    </section>
+  <section class="card">
+    <div class="card-title">
+      <span>Rekaman OBS</span>
+      <span class="timecode" id="recTime">00:00:00</span>
+    </div>
+    <div class="rec-row">
+      <div class="rec-status">
+        <span class="dot" id="recDot"></span>
+        <span id="recState">SIAGA</span>
+      </div>
+    </div>
+    <div class="btn-grid-2">
+      <button id="recToggleBtn" class="btn-rec-start" onclick="obsRecord('toggle')" disabled>Mulai Rekam</button>
+      <button id="recPauseBtn" onclick="obsRecord('pause')" disabled>Jeda / Lanjut</button>
+    </div>
+    <div class="hint-error" id="obsError"></div>
+  </section>
 
-    <div class="status-box" id="status">Memuat status server...</div>
-  </main>
+  <section class="card">
+    <div class="card-title">
+      <span>Scene</span>
+      <small>Panel Program</small>
+    </div>
+    <div class="scene-grid" id="sceneGrid">
+      <button disabled>Menunggu OBS...</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">Audio Mixer</div>
+    <div class="btn-grid-2">
+      <button id="micBtn" class="audio-btn" onclick="toggleAudio('mic')" disabled>
+        <span id="micLabel">Mic/Aux</span>
+        <small id="micState">--</small>
+      </button>
+      <button id="desktopBtn" class="audio-btn" onclick="toggleAudio('desktop')" disabled>
+        <span id="desktopLabel">Desktop Audio</span>
+        <small id="desktopState">--</small>
+      </button>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-title">Shortcut Windows</div>
+    <div class="shortcut-grid">
+      <button onclick="runShortcut('explorer')">Explorer</button>
+      <button onclick="runShortcut('taskmgr')">Task Mgr</button>
+      <button onclick="runShortcut('notepad')">Notepad</button>
+      <button onclick="runShortcut('calc')">Kalkulator</button>
+    </div>
+  </section>
 
   <script>
-    const statusEl = document.getElementById('status');
+    let isFetching = false;
+    let lastSceneKey = "";
 
-    function setStatus(teks, isError = false) {
-      statusEl.textContent = teks;
-      statusEl.classList.toggle('error', isError);
+    function showError(msg) {
+      const errBox = document.getElementById("obsError");
+      if (!msg) {
+        errBox.style.display = "none";
+        errBox.textContent = "";
+        return;
+      }
+      errBox.style.display = "block";
+      errBox.textContent = msg;
     }
 
-    async function ambilStats() {
+    function applyAudioBtn(btnId, labelId, stateId, info, connected) {
+      const btn = document.getElementById(btnId);
+      const label = document.getElementById(labelId);
+      const state = document.getElementById(stateId);
+      label.textContent = info.name || "-";
+
+      btn.classList.remove("muted", "unmuted");
+      if (!connected || info.muted === null) {
+        btn.disabled = true;
+        state.textContent = connected ? "TIDAK DITEMUKAN" : "--";
+        return;
+      }
+      btn.disabled = false;
+      if (info.muted) {
+        btn.classList.add("muted");
+        state.textContent = "MUTED";
+      } else {
+        btn.classList.add("unmuted");
+        state.textContent = "AKTIF";
+      }
+    }
+
+    function renderScenes(scenes, currentScene, connected) {
+      const key = JSON.stringify({ scenes, currentScene, connected });
+      if (key === lastSceneKey) return;
+      lastSceneKey = key;
+
+      const grid = document.getElementById("sceneGrid");
+      grid.innerHTML = "";
+      if (!connected || !scenes.length) {
+        const empty = document.createElement("button");
+        empty.disabled = true;
+        empty.textContent = connected ? "Tidak ada scene" : "Menunggu OBS...";
+        grid.appendChild(empty);
+        return;
+      }
+
+      scenes.forEach((name) => {
+        const btn = document.createElement("button");
+        btn.className = "scene-btn" + (name === currentScene ? " active" : "");
+        btn.textContent = name;
+        btn.onclick = () => switchScene(name);
+        grid.appendChild(btn);
+      });
+    }
+
+    async function fetchStatus() {
+      if (isFetching) return;
+      isFetching = true;
       try {
-        const res = await fetch('/api/stats');
+        const res = await fetch("/api/status");
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+
+        const sys = data.system;
+        document.getElementById("cpuVal").textContent = `${sys.cpu}%`;
+        document.getElementById("cpuBar").style.width = `${Math.min(100, sys.cpu)}%`;
+        document.getElementById("ramVal").textContent = `${sys.ram_percent}%`;
+        document.getElementById("ramBar").style.width = `${Math.min(100, sys.ram_percent)}%`;
+        document.getElementById("ramDetail").textContent = `${sys.ram_used_gb} / ${sys.ram_total_gb} GB`;
+
+        const obs = data.obs;
+        const badge = document.getElementById("obsBadge");
+        const recToggle = document.getElementById("recToggleBtn");
+        const recPause = document.getElementById("recPauseBtn");
+        const recDot = document.getElementById("recDot");
+        const recState = document.getElementById("recState");
+        const recTime = document.getElementById("recTime");
+
+        if (obs.connected) {
+          badge.textContent = "OBS: TERHUBUNG";
+          badge.className = "badge connected";
+          showError("");
+        } else {
+          badge.textContent = "OBS: TERPUTUS";
+          badge.className = "badge disconnected";
+          showError(obs.error || "Periksa OBS Studio & file .env");
+        }
+
+        recToggle.disabled = !obs.connected;
+        recPause.disabled = !obs.connected || !obs.recording;
+        recTime.textContent = obs.timecode || "00:00:00";
+
+        if (obs.recording && obs.paused) {
+          recDot.className = "dot paused";
+          recState.textContent = "DIJEDA";
+          recToggle.textContent = "Stop Rekam";
+          recToggle.className = "btn-rec-stop";
+          recPause.textContent = "Lanjutkan";
+        } else if (obs.recording) {
+          recDot.className = "dot live";
+          recState.textContent = "MEREKAM";
+          recToggle.textContent = "Stop Rekam";
+          recToggle.className = "btn-rec-stop";
+          recPause.textContent = "Jeda";
+        } else {
+          recDot.className = "dot";
+          recState.textContent = "SIAGA";
+          recToggle.textContent = "Mulai Rekam";
+          recToggle.className = "btn-rec-start";
+          recPause.textContent = "Jeda / Lanjut";
+        }
+
+        renderScenes(obs.scenes || [], obs.current_scene, obs.connected);
+        applyAudioBtn("micBtn", "micLabel", "micState", obs.audio.mic, obs.connected);
+        applyAudioBtn("desktopBtn", "desktopLabel", "desktopState", obs.audio.desktop, obs.connected);
+      } catch (e) {
+        const badge = document.getElementById("obsBadge");
+        badge.textContent = "SERVER OFFLINE";
+        badge.className = "badge disconnected";
+      } finally {
+        isFetching = false;
+      }
+    }
+
+    async function sendPost(url, payload) {
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
         if (!res.ok) {
-          setStatus('Endpoint /api/stats belum aktif — cek app.py', true);
-          return;
+          const err = await res.json().catch(() => ({}));
+          showError(err.error || "Perintah gagal dikirim");
         }
-        const data = await res.json();
-        document.getElementById('cpu').textContent = data.cpu + '%';
-        document.getElementById('ram').textContent = data.ram_percent + '%';
-        document.getElementById('ram-detail').textContent =
-          data.ram_used_gb + ' / ' + data.ram_total_gb + ' GB';
-        if (!statusEl.dataset.locked) {
-          setStatus('Status Server: Aktif di ' + window.location.host);
-        }
-      } catch (err) {
-        setStatus('Koneksi ke laptop terputus', true);
+      } catch (e) {
+        showError("Tidak bisa menghubungi server laptop");
       }
+      fetchStatus();
     }
 
-    async function kirimAksi(nama) {
-      statusEl.dataset.locked = '1';
-      setStatus('Menjalankan ' + nama + '...');
+    function obsRecord(action) {
+      sendPost("/api/obs/record", { action });
+    }
+
+    function switchScene(scene) {
+      sendPost("/api/obs/scene", { scene });
+    }
+
+    function toggleAudio(target) {
+      sendPost("/api/obs/audio/toggle", { target });
+    }
+
+    async function runShortcut(name) {
       try {
-        const res = await fetch('/api/action/' + nama, { method: 'POST' });
-        const data = await res.json();
-        setStatus(data.message, !res.ok);
-      } catch (err) {
-        setStatus('Gagal mengirim perintah', true);
+        await fetch(`/api/shortcut/${name}`, { method: "POST" });
+      } catch (e) {
+        showError("Shortcut gagal dijalankan");
       }
-      setTimeout(() => {
-        delete statusEl.dataset.locked;
-      }, 2000);
     }
 
-    ambilStats();
-    setInterval(ambilStats, 2000);
+    fetchStatus();
+    setInterval(fetchStatus, 1500);
   </script>
 </body>
 </html>
