@@ -2,91 +2,157 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mini PhoneBox v0.3</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Mini PhoneBox</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
-  <header>
-    <div class="title-wrap">
-      <h1>Mini PhoneBox</h1>
-      <span>OBS Remote Panel &bull; v0.3</span>
-    </div>
-    <div id="obsBadge" class="badge disconnected">OBS: TERPUTUS</div>
-  </header>
+  <div class="stars" aria-hidden="true"></div>
+  <div class="stars stars-2" aria-hidden="true"></div>
 
-  <section class="card">
-    <div class="card-title">Sistem Laptop</div>
-    <div class="metrics">
-      <div class="metric-box">
-        <div class="metric-head">
-          <span>CPU</span>
-          <span class="metric-val" id="cpuVal">--%</span>
+  <main class="container">
+    <header class="header">
+      <div class="brand">
+        <h1>Mini PhoneBox</h1>
+        <span class="version-tag">v0.4</span>
+      </div>
+      <div class="header-actions">
+        <span id="conn-badge" class="badge badge-muted">MEMUAT</span>
+        <span id="obs-badge" class="badge badge-muted">OBS</span>
+        <button id="btn-open-pw" type="button" class="icon-btn" title="Password Server OBS">
+          Kunci OBS
+        </button>
+      </div>
+    </header>
+
+    <div id="error-banner" class="error-banner hidden" role="alert"></div>
+
+    <!-- Preview OBS: otomatis hanya muncul di jalur kabel USB (127.0.0.1) -->
+    <section id="preview-card" class="card hidden">
+      <div class="card-head">
+        <h2>Preview OBS <span class="hint-tag">USB</span></h2>
+        <div class="preview-controls">
+          <div id="preview-target-group" class="segmented hidden">
+            <button id="btn-target-program" type="button" class="seg-btn active">Program</button>
+            <button id="btn-target-preview" type="button" class="seg-btn">Preview</button>
+          </div>
+          <button id="preview-toggle-btn" type="button" class="btn-mini active">ON</button>
         </div>
-        <div class="bar"><div id="cpuBar"></div></div>
       </div>
-      <div class="metric-box">
-        <div class="metric-head">
-          <span>RAM</span>
-          <span class="metric-val" id="ramVal">--%</span>
+      <div class="preview-box">
+        <img id="obs-preview-img" class="hidden" alt="Preview OBS Studio" />
+        <div id="preview-placeholder" class="preview-placeholder">
+          Menunggu preview OBS...
         </div>
-        <div class="bar"><div id="ramBar"></div></div>
-        <div class="ram-detail" id="ramDetail">-- / -- GB</div>
+      </div>
+      <p class="subnote">Hemat CPU (~2 fps) • otomatis jeda saat layar HP mati atau pindah aplikasi</p>
+    </section>
+
+    <!-- Monitoring Sistem Laptop -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Performa Laptop</h2>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric">
+          <div class="metric-top">
+            <span>CPU</span>
+            <strong id="cpu-value">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="cpu-bar" class="progress-fill"></div>
+          </div>
+        </div>
+        <div class="metric">
+          <div class="metric-top">
+            <span>RAM</span>
+            <strong id="ram-value">0%</strong>
+          </div>
+          <div class="progress-track">
+            <div id="ram-bar" class="progress-fill"></div>
+          </div>
+          <small id="ram-detail" class="metric-sub">0.0 / 0.0 GB</small>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kontrol Rekaman OBS -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Rekaman OBS</h2>
+        <span id="rec-status-pill" class="badge badge-muted">OFFLINE</span>
+      </div>
+      <div id="rec-timecode" class="timecode">00:00:00</div>
+      <div class="btn-row">
+        <button id="btn-rec-toggle" type="button" class="btn btn-primary" disabled>
+          Mulai Rekam
+        </button>
+        <button id="btn-rec-pause" type="button" class="btn btn-secondary" disabled>
+          Jeda
+        </button>
+      </div>
+    </section>
+
+    <!-- Scene -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Scene Program</h2>
+      </div>
+      <div id="scene-list" class="scene-grid">
+        <p class="empty-text">Menunggu daftar scene dari OBS...</p>
+      </div>
+    </section>
+
+    <!-- Audio Mixer -->
+    <section class="card">
+      <div class="card-head">
+        <h2>Audio Mixer</h2>
+      </div>
+      <div class="audio-grid">
+        <button id="btn-audio-mic" type="button" class="btn btn-audio" disabled>
+          <span id="mic-label">Mic/Aux</span>
+          <strong class="audio-state">—</strong>
+        </button>
+        <button id="btn-audio-desktop" type="button" class="btn btn-audio" disabled>
+          <span id="desktop-label">Desktop Audio</span>
+          <strong class="audio-state">—</strong>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Password Server OBS -->
+  <div id="pw-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pw-modal-title">
+    <div class="modal-card">
+      <h2 id="pw-modal-title">Password Server OBS</h2>
+      <p id="pw-modal-desc" class="modal-desc">
+        Masukkan password WebSocket OBS Studio (Tools → WebSocket Server Settings).
+      </p>
+
+      <div class="pw-input-wrap">
+        <input
+          id="pw-input"
+          type="password"
+          placeholder="Ketik password OBS..."
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <button id="btn-toggle-pw-vis" type="button" class="btn-mini">Lihat</button>
+      </div>
+
+      <label class="checkbox-row">
+        <input id="pw-save-env" type="checkbox" checked />
+        <span>Simpan ke file <code>.env</code> di laptop</span>
+      </label>
+
+      <div id="pw-error" class="pw-error hidden"></div>
+
+      <div class="btn-row">
+        <button id="btn-pw-cancel" type="button" class="btn btn-secondary">Tutup</button>
+        <button id="btn-pw-submit" type="button" class="btn btn-primary">Hubungkan</button>
       </div>
     </div>
-  </section>
-
-  <section class="card">
-    <div class="card-title">
-      <span>Rekaman OBS</span>
-      <span class="timecode" id="recTime">00:00:00</span>
-    </div>
-    <div class="rec-row">
-      <div class="rec-status">
-        <span class="dot" id="recDot"></span>
-        <span id="recState">SIAGA</span>
-      </div>
-    </div>
-    <div class="btn-grid-2">
-      <button id="recToggleBtn" class="btn-rec-start" onclick="obsRecord('toggle')" disabled>Mulai Rekam</button>
-      <button id="recPauseBtn" onclick="obsRecord('pause')" disabled>Jeda / Lanjut</button>
-    </div>
-    <div class="hint-error" id="obsError"></div>
-  </section>
-
-  <section class="card">
-    <div class="card-title">
-      <span>Scene</span>
-      <small>Panel Program</small>
-    </div>
-    <div class="scene-grid" id="sceneGrid">
-      <button disabled>Menunggu OBS...</button>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-title">Audio Mixer</div>
-    <div class="btn-grid-2">
-      <button id="micBtn" class="audio-btn" onclick="toggleAudio('mic')" disabled>
-        <span id="micLabel">Mic/Aux</span>
-        <small id="micState">--</small>
-      </button>
-      <button id="desktopBtn" class="audio-btn" onclick="toggleAudio('desktop')" disabled>
-        <span id="desktopLabel">Desktop Audio</span>
-        <small id="desktopState">--</small>
-      </button>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="card-title">Shortcut Windows</div>
-    <div class="shortcut-grid">
-      <button onclick="runShortcut('explorer')">Explorer</button>
-      <button onclick="runShortcut('taskmgr')">Task Mgr</button>
-      <button onclick="runShortcut('notepad')">Notepad</button>
-      <button onclick="runShortcut('calc')">Kalkulator</button>
-    </div>
-  </section>
+  </div>
 
   <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>

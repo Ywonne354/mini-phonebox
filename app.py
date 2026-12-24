@@ -1,124 +1,122 @@
+import base64
 import os
 import threading
-import psutil
-import obsws_python as obs
-from dotenv import load_dotenv
-from flask import Flask, jsonify, render_template, request
+import time
+from pathlib import Path
 
-load_dotenv()
+import obsws_python as obs
+import psutil
+from dotenv import load_dotenv, set_key
+from flask import Flask, Response, jsonify, render_template, request
+
+BASE_DIR = Path(__file__).resolve().parent
+ENV_PATH = BASE_DIR / ".env"
+load_dotenv(ENV_PATH)
 
 OBS_HOST = os.getenv("OBS_HOST", "127.0.0.1")
-OBS_PORT = int(os.getenv("OBS_PORT") or "4455")
+OBS_PORT = int(os.getenv("OBS_PORT", "4455"))
 OBS_PASSWORD = os.getenv("OBS_PASSWORD", "")
 OBS_MIC_NAME = os.getenv("OBS_MIC_NAME", "Mic/Aux")
 OBS_DESKTOP_NAME = os.getenv("OBS_DESKTOP_NAME", "Desktop Audio")
 
 app = Flask(__name__)
+
+# Status sistem (background thread agar CPU akurat)
+cpu_usage = 0.0
+
+# Status & kunci koneksi OBS (mencegah tabrakan preview vs tombol kontrol)
 obs_lock = threading.Lock()
 obs_client = None
+obs_connected = False
+obs_auth_failed = False
+obs_last_error = ""
+last_connect_attempt = 0.0
 
-# Inisialisasi pembacaan CPU pertama agar tidak bernilai 0.0
-current_cpu = 0.0
 
-
-def cpu_monitor():
-    global current_cpu
+def cpu_monitor_loop():
+    global cpu_usage
     while True:
-        current_cpu = round(psutil.cpu_percent(interval=1), 1)
-
-WINDOWS_SHORTCUTS = {
-    "explorer": "explorer.exe",
-    "taskmgr": "taskmgr.exe",
-    "notepad": "notepad.exe",
-    "calc": "calc.exe",
-}
+        cpu_usage = psutil.cpu_percent(interval=1)
 
 
-def get_obs_client():
-    global obs_client
-    if obs_client is None:
-        obs_client = obs.ReqClient(
-            host=OBS_HOST,
-            port=OBS_PORT,
-            password=OBS_PASSWORD,
-            timeout=3,
-        )
-    return obs_client
+def is_usb_request() -> bool:
+    """Kabel USB lewat adb reverse masuk sebagai 127.0.0.1 / localhost."""
+    addr = request.remote_addr or ""
+    return addr in ("127.0.0.1", "::1", "::ffff:127.0.0.1")
 
 
-def reset_obs_client():
-    global obs_client
+def is_auth_error(exc: Exception) -> bool:
+    msg = str(exc).lower()
+    keywords = ("failed to identify", "authentication", "auth", "password", "4009")
+    return any(k in msg for k in keywords)
+
+
+def save_obs_password_to_env(new_password: str) -> None:
+    if not ENV_PATH.exists():
+        ENV_PATH.touch()
+    set_key(str(ENV_PATH), "OBS_PASSWORD", new_password, quote_mode="always")
+
+
+def disconnect_obs_unlocked() -> None:
+    global obs_client, obs_connected
     if obs_client is not None:
         try:
             obs_client.disconnect()
         except Exception:
             pass
+    obs_client = None
+    obs_connected = False
+
+
+def connect_obs_unlocked(password=None, force: bool = False) -> bool:
+    """Menyambungkan ke OBS WebSocket. Wajib dipanggil di dalam obs_lock."""
+    global obs_client, obs_connected, obs_auth_failed, obs_last_error, last_connect_attempt
+
+    now = time.time()
+    if not force:
+        if obs_auth_failed:
+            return False
+        if now - last_connect_attempt < 4.0:
+            return obs_connected
+
+    last_connect_attempt = now
+    pwd = OBS_PASSWORD if password is None else password
+
+    disconnect_obs_unlocked()
+    try:
+        client = obs.ReqClient(
+            host=OBS_HOST,
+            port=OBS_PORT,
+            password=pwd,
+            timeout=3,
+        )
+        obs_client = client
+        obs_connected = True
+        obs_auth_failed = False
+        obs_last_error = ""
+        return True
+    except Exception as exc:
         obs_client = None
+        obs_connected = False
+        obs_last_error = str(exc)
+        obs_auth_failed = is_auth_error(exc)
+        return False
 
 
-def safe_get_mute(client, input_name):
-    if not input_name:
+def mark_obs_error_unlocked(exc: Exception) -> None:
+    global obs_auth_failed, obs_last_error
+    obs_last_error = str(exc)
+    obs_auth_failed = is_auth_error(exc)
+    disconnect_obs_unlocked()
+
+
+def safe_get_mute_unlocked(input_name: str):
+    if not input_name or obs_client is None:
         return None
     try:
-        return bool(client.get_input_mute(input_name).input_muted)
+        return bool(obs_client.get_input_mute(input_name).input_muted)
     except Exception:
         return None
-
-
-def get_system_status():
-    mem = psutil.virtual_memory()
-    return {
-        "cpu": round(mem.percent, 1),
-        "ram_percent": round(mem.percent, 1),
-        "ram_used_gb": round(mem.used / (1024 ** 3), 1),
-        "ram_total_gb": round(mem.total / (1024 ** 3), 1),
-    }
-
-
-def get_obs_status():
-    with obs_lock:
-        try:
-            cl = get_obs_client()
-            scene_info = cl.get_scene_list()
-            rec_info = cl.get_record_status()
-
-            scenes = list(
-                reversed([s["sceneName"] for s in scene_info.scenes])
-            )
-            return {
-                "connected": True,
-                "error": None,
-                "recording": bool(rec_info.output_active),
-                "paused": bool(rec_info.output_paused),
-                "timecode": rec_info.output_timecode.split(".")[0],
-                "current_scene": scene_info.current_program_scene_name,
-                "scenes": scenes,
-                "audio": {
-                    "mic": {
-                        "name": OBS_MIC_NAME,
-                        "muted": safe_get_mute(cl, OBS_MIC_NAME),
-                    },
-                    "desktop": {
-                        "name": OBS_DESKTOP_NAME,
-                        "muted": safe_get_mute(cl, OBS_DESKTOP_NAME),
-                    },
-                },
-            }
-        except Exception as exc:
-            reset_obs_client()
-            return {
-                "connected": False,
-                "error": f"Tidak terhubung ke OBS: {type(exc).__name__}",
-                "recording": False,
-                "paused": False,
-                "timecode": "00:00:00",
-                "current_scene": None,
-                "scenes": [],
-                "audio": {
-                    "mic": {"name": OBS_MIC_NAME, "muted": None},
-                    "desktop": {"name": OBS_DESKTOP_NAME, "muted": None},
-                },
-            }
 
 
 @app.route("/")
@@ -128,10 +126,119 @@ def index():
 
 @app.route("/api/status")
 def api_status():
+    mem = psutil.virtual_memory()
+    system_info = {
+        "cpu_percent": round(cpu_usage, 1),
+        "ram_percent": round(mem.percent, 1),
+        "ram_used_gb": round(mem.used / (1024 ** 3), 2),
+        "ram_total_gb": round(mem.total / (1024 ** 3), 2),
+    }
+
+    obs_info = {
+        "connected": False,
+        "auth_failed": False,
+        "error": "",
+        "studio_mode": False,
+        "record_active": False,
+        "record_paused": False,
+        "record_timecode": "00:00:00",
+        "scenes": [],
+        "current_scene": "",
+        "preview_scene": "",
+        "mic_name": OBS_MIC_NAME,
+        "mic_muted": None,
+        "desktop_name": OBS_DESKTOP_NAME,
+        "desktop_muted": None,
+    }
+
+    with obs_lock:
+        if not obs_connected:
+            connect_obs_unlocked(force=False)
+
+        if obs_connected and obs_client is not None:
+            try:
+                rec = obs_client.get_record_status()
+                scene_resp = obs_client.get_scene_list()
+
+                studio_mode = False
+                try:
+                    studio_mode = bool(
+                        obs_client.get_studio_mode_enabled().studio_mode_enabled
+                    )
+                except Exception:
+                    studio_mode = False
+
+                scenes = [s["sceneName"] for s in reversed(scene_resp.scenes)]
+                raw_tc = getattr(rec, "output_timecode", "00:00:00") or "00:00:00"
+
+                obs_info.update({
+                    "connected": True,
+                    "auth_failed": False,
+                    "error": "",
+                    "studio_mode": studio_mode,
+                    "record_active": bool(rec.output_active),
+                    "record_paused": bool(rec.output_paused),
+                    "record_timecode": raw_tc.split(".")[0],
+                    "scenes": scenes,
+                    "current_scene": scene_resp.current_program_scene_name or "",
+                    "preview_scene": scene_resp.current_preview_scene_name or "",
+                    "mic_muted": safe_get_mute_unlocked(OBS_MIC_NAME),
+                    "desktop_muted": safe_get_mute_unlocked(OBS_DESKTOP_NAME),
+                })
+            except Exception as exc:
+                mark_obs_error_unlocked(exc)
+                obs_info["auth_failed"] = obs_auth_failed
+                obs_info["error"] = obs_last_error
+        else:
+            obs_info["auth_failed"] = obs_auth_failed
+            obs_info["error"] = obs_last_error
+
     return jsonify({
-        "system": get_system_status(),
-        "obs": get_obs_status(),
+        "is_usb": is_usb_request(),
+        "system": system_info,
+        "obs": obs_info,
     })
+
+
+@app.route("/api/obs/connect", methods=["POST"])
+def api_obs_connect():
+    global OBS_PASSWORD
+    data = request.get_json(silent=True) or {}
+    password = data.get("password", "")
+    save_env = bool(data.get("save", False))
+
+    if not isinstance(password, str):
+        return jsonify({"ok": False, "error": "Format password tidak valid."}), 400
+
+    with obs_lock:
+        ok = connect_obs_unlocked(password=password, force=True)
+        if not ok:
+            status_code = 401 if obs_auth_failed else 503
+            return jsonify({
+                "ok": False,
+                "auth_failed": obs_auth_failed,
+                "error": (
+                    "Password WebSocket OBS tidak cocok."
+                    if obs_auth_failed
+                    else "Tidak dapat terhubung ke OBS. Pastikan OBS Studio sudah terbuka dan WebSocket aktif."
+                ),
+            }), status_code
+
+    OBS_PASSWORD = password
+    os.environ["OBS_PASSWORD"] = password
+    saved = False
+    if save_env:
+        try:
+            save_obs_password_to_env(password)
+            saved = True
+        except Exception as exc:
+            return jsonify({
+                "ok": True,
+                "saved": False,
+                "warning": f"Terhubung, tapi gagal menyimpan ke .env: {exc}",
+            })
+
+    return jsonify({"ok": True, "saved": saved})
 
 
 @app.route("/api/obs/record", methods=["POST"])
@@ -140,73 +247,97 @@ def api_obs_record():
     action = data.get("action", "toggle")
 
     with obs_lock:
+        if not obs_connected or obs_client is None:
+            return jsonify({"ok": False, "error": "OBS belum terhubung."}), 503
         try:
-            cl = get_obs_client()
             if action == "start":
-                cl.start_record()
+                obs_client.start_record()
             elif action == "stop":
-                cl.stop_record()
+                obs_client.stop_record()
             elif action == "pause":
-                cl.toggle_record_pause()
+                obs_client.toggle_record_pause()
             else:
-                cl.toggle_record()
+                obs_client.toggle_record()
             return jsonify({"ok": True})
         except Exception as exc:
-            reset_obs_client()
-            return jsonify({"ok": False, "error": str(type(exc).__name__)}), 503
+            return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/obs/scene", methods=["POST"])
 def api_obs_scene():
     data = request.get_json(silent=True) or {}
-    scene_name = data.get("scene", "").strip()
+    scene_name = data.get("scene") or data.get("scene_name")
     if not scene_name:
-        return jsonify({"ok": False, "error": "Nama scene kosong"}), 400
+        return jsonify({"ok": False, "error": "Nama scene kosong."}), 400
 
     with obs_lock:
+        if not obs_connected or obs_client is None:
+            return jsonify({"ok": False, "error": "OBS belum terhubung."}), 503
         try:
-            cl = get_obs_client()
-            cl.set_current_program_scene(scene_name)
-            return jsonify({"ok": True, "scene": scene_name})
+            obs_client.set_current_program_scene(scene_name)
+            return jsonify({"ok": True})
         except Exception as exc:
-            reset_obs_client()
-            return jsonify({"ok": False, "error": str(type(exc).__name__)}), 503
+            return jsonify({"ok": False, "error": str(exc)}), 500
 
 
 @app.route("/api/obs/audio/toggle", methods=["POST"])
 def api_obs_audio_toggle():
     data = request.get_json(silent=True) or {}
-    target = data.get("target")
-    mapping = {
-        "mic": OBS_MIC_NAME,
-        "desktop": OBS_DESKTOP_NAME,
-    }
-    input_name = mapping.get(target)
-    if not input_name:
-        return jsonify({"ok": False, "error": "Target audio tidak valid"}), 400
+    target = data.get("target") or data.get("input")
+
+    if target == "mic":
+        input_name = OBS_MIC_NAME
+    elif target == "desktop":
+        input_name = OBS_DESKTOP_NAME
+    else:
+        return jsonify({"ok": False, "error": "Target audio tidak dikenal."}), 400
 
     with obs_lock:
+        if not obs_connected or obs_client is None:
+            return jsonify({"ok": False, "error": "OBS belum terhubung."}), 503
         try:
-            cl = get_obs_client()
-            res = cl.toggle_input_mute(input_name)
-            muted = getattr(res, "input_muted", None)
-            return jsonify({"ok": True, "target": target, "muted": muted})
+            res = obs_client.toggle_input_mute(input_name)
+            return jsonify({"ok": True, "muted": bool(res.input_muted)})
         except Exception as exc:
-            reset_obs_client()
-            return jsonify({"ok": False, "error": str(type(exc).__name__)}), 503
+            return jsonify({"ok": False, "error": str(exc)}), 500
 
 
-@app.route("/api/shortcut/<name>", methods=["POST"])
-def api_shortcut(name):
-    cmd = WINDOWS_SHORTCUTS.get(name)
-    if not cmd:
-        return jsonify({"ok": False, "error": "Shortcut tidak ditemukan"}), 404
-    try:
-        os.startfile(cmd)
-        return jsonify({"ok": True})
-    except Exception as exc:
-        return jsonify({"ok": False, "error": str(exc)}), 500
+@app.route("/api/obs/preview")
+def api_obs_preview():
+    # Preview dikunci khusus jalur lokal / kabel USB (adb reverse)
+    if not is_usb_request():
+        return jsonify({"ok": False, "error": "Preview hanya tersedia melalui kabel USB."}), 403
+
+    target = request.args.get("target", "program")
+
+    with obs_lock:
+        if not obs_connected or obs_client is None:
+            return Response(status=503)
+        try:
+            scene_resp = obs_client.get_scene_list()
+            if target == "preview" and scene_resp.current_preview_scene_name:
+                source_name = scene_resp.current_preview_scene_name
+            else:
+                source_name = scene_resp.current_program_scene_name
+
+            if not source_name:
+                return Response(status=404)
+
+            shot = obs_client.get_source_screenshot(source_name, "jpg", 640, 360, 65)
+            raw = shot.image_data
+            if "," in raw:
+                raw = raw.split(",", 1)[1]
+            img_bytes = base64.b64decode(raw)
+        except Exception:
+            return Response(status=500)
+
+    return Response(
+        img_bytes,
+        mimetype="image/jpeg",
+        headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+    )
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=False)
+    threading.Thread(target=cpu_monitor_loop, daemon=True).start()
+    app.run(host="0.0.0.0", port=5000, debug=False, threaded=True)
