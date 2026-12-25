@@ -1,5 +1,6 @@
 import base64
 import os
+import sys
 import threading
 import time
 from pathlib import Path
@@ -9,7 +10,23 @@ import psutil
 from dotenv import load_dotenv, set_key
 from flask import Flask, Response, jsonify, render_template, request
 
-BASE_DIR = Path(__file__).resolve().parent
+
+def get_resource_dir() -> Path:
+    """Folder aset read-only (templates, static) — mendukung PyInstaller."""
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        return Path(sys._MEIPASS)
+    return Path(__file__).resolve().parent
+
+
+def get_runtime_dir() -> Path:
+    """Folder permanen di sebelah MiniPhoneBox.exe (untuk file .env)."""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+RESOURCE_DIR = get_resource_dir()
+BASE_DIR = get_runtime_dir()
 ENV_PATH = BASE_DIR / ".env"
 load_dotenv(ENV_PATH)
 
@@ -19,7 +36,11 @@ OBS_PASSWORD = os.getenv("OBS_PASSWORD", "")
 OBS_MIC_NAME = os.getenv("OBS_MIC_NAME", "Mic/Aux")
 OBS_DESKTOP_NAME = os.getenv("OBS_DESKTOP_NAME", "Desktop Audio")
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=str(RESOURCE_DIR / "templates"),
+    static_folder=str(RESOURCE_DIR / "static"),
+)
 
 # Status sistem (background thread agar CPU akurat)
 cpu_usage = 0.0

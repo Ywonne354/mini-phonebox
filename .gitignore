@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .env
 config.local.json
+build/
+dist/
+*.spec
