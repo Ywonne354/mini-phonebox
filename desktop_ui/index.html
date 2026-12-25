@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini PhoneBox v0.5.1</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Latar orb kaca & ambient glow -->
+  <div class="bg-scene" aria-hidden="true">
+    <div class="ambient ambient--top"></div>
+    <div class="ambient ambient--bottom"></div>
+    <div class="glass-orb glass-orb--tl"></div>
+    <div class="glass-orb glass-orb--br"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Custom Title Bar (area geser jendela) -->
+    <header class="titlebar">
+      <div class="titlebar__drag pywebview-drag-region">
+        <span class="brand-dot"></span>
+        <span class="titlebar__name">Mini PhoneBox</span>
+        <span class="titlebar__ver">v0.5.1</span>
+      </div>
+      <div class="titlebar__controls">
+        <button class="win-btn" id="btn-minimize" title="Minimize" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
+        </button>
+        <button class="win-btn" id="btn-tray" title="Sembunyikan ke System Tray" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6" /></svg>
+        </button>
+        <button class="win-btn win-btn--close" id="btn-close-hide" title="Tutup ke System Tray" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Konten Utama (bisa di-scroll jika jendela diperkecil) -->
+    <main class="scroll-area">
+      <!-- Hero Title -->
+      <section class="hero">
+        <div class="hero__eyebrow">
+          <span class="eyebrow-line"></span>
+          <span>REMOTE CONTROL DESKTOP</span>
+          <span class="eyebrow-line"></span>
+        </div>
+        <h1 class="hero__title">Mini PhoneBox</h1>
+      </section>
+
+      <!-- Navigasi 3 Tab -->
+      <nav class="tab-bar" role="tablist">
+        <button class="tab-btn is-active" data-tab="home" role="tab" type="button">
+          <span class="btn-inner">Beranda</span>
+        </button>
+        <button class="tab-btn" data-tab="settings" role="tab" type="button">
+          <span class="btn-inner">Pengaturan</span>
+        </button>
+        <button class="tab-btn" data-tab="log" role="tab" type="button">
+          <span class="btn-inner">Log</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: BERANDA -->
+      <section class="tab-panel is-active" id="tab-home">
+        <!-- Kartu Status -->
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">Status Sistem</span>
+            <span class="pill pill--muted" id="badge-live">LIVE</span>
+          </div>
+
+          <div class="status-list">
+            <div class="status-row">
+              <span class="status-label">
+                <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="6" rx="2" />
+                  <rect x="3" y="14" width="18" height="6" rx="2" />
+                </svg>
+                Server Flask
+              </span>
+              <span class="pill pill--muted" id="val-server">Memeriksa...</span>
+            </div>
+
+            <div class="status-row">
+              <span class="status-label">
+                <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="8" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                OBS Studio
+              </span>
+              <span class="pill pill--muted" id="val-obs">Memeriksa...</span>
+            </div>
+
+            <div class="status-row">
+              <span class="status-label">
+                <svg class="row-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v14M8 7l4-4 4 4M7 17h10M9 21h6" />
+                </svg>
+                Kabel USB
+              </span>
+              <span class="pill pill--muted" id="val-usb">Memeriksa...</span>
+            </div>
+          </div>
+
+          <div class="divider"></div>
+
+          <!-- Meter Ringkas CPU & RAM -->
+          <div class="metrics-grid">
+            <div class="metric-box">
+              <div class="metric-top">
+                <span class="metric-name">CPU</span>
+                <span class="metric-val" id="val-cpu">0%</span>
+              </div>
+              <div class="meter">
+                <div class="meter__fill" id="bar-cpu" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="metric-divider" aria-hidden="true"></div>
+
+            <div class="metric-box">
+              <div class="metric-top">
+                <span class="metric-name">RAM</span>
+                <span class="metric-val" id="val-ram">0%</span>
+              </div>
+              <div class="meter">
+                <div class="meter__fill meter__fill--ice" id="bar-ram" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Kartu Alamat Akses HP -->
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">Alamat Akses HP</span>
+          </div>
+
+          <div class="addr-row">
+            <div class="addr-meta">
+              <span class="addr-label">Via Kabel USB</span>
+              <span class="addr-value selectable" id="val-usb-url">http://127.0.0.1:5000</span>
+            </div>
+            <button class="mini-glass-btn" id="btn-copy-usb" title="Salin URL USB" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="addr-row">
+            <div class="addr-meta">
+              <span class="addr-label">Via Wi-Fi Lokal</span>
+              <span class="addr-value selectable" id="val-wifi-url">Memeriksa IP...</span>
+            </div>
+            <button class="mini-glass-btn" id="btn-copy-wifi-mini" title="Salin URL Wi-Fi" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="9" width="11" height="11" rx="2" />
+                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+              </svg>
+            </button>
+          </div>
+
+          <div class="env-path selectable" id="val-env-path">.env: Memuat lokasi...</div>
+        </div>
+
+        <!-- Tombol Aksi Kaca -->
+        <div class="btn-grid">
+          <button class="glass-btn glass-btn--primary" id="btn-copy-wifi" type="button">
+            <span class="btn-inner">Salin URL Wi-Fi</span>
+          </button>
+          <button class="glass-btn" id="btn-open-browser" type="button">
+            <span class="btn-inner">Buka di Browser</span>
+          </button>
+          <button class="glass-btn glass-btn--subtle" id="btn-hide-tray" type="button">
+            <span class="btn-inner">Sembunyikan ke Tray</span>
+          </button>
+          <button class="glass-btn glass-btn--danger" id="btn-quit" type="button">
+            <span class="btn-inner">Keluar</span>
+          </button>
+        </div>
+
+        <p class="footer-note">
+          Menutup jendela (×) menyembunyikan aplikasi ke System Tray.
+        </p>
+      </section>
+
+      <!-- TAB 2: PENGATURAN -->
+      <section class="tab-panel" id="tab-settings">
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">Konfigurasi OBS (.env)</span>
+          </div>
+
+          <form id="settings-form" class="form-stack" autocomplete="off">
+            <div class="form-row-2">
+              <label class="field">
+                <span class="field__label">Host OBS</span>
+                <input class="glass-input" id="inp-host" type="text" placeholder="127.0.0.1" />
+              </label>
+              <label class="field">
+                <span class="field__label">Port</span>
+                <input class="glass-input" id="inp-port" type="number" min="1" max="65535" placeholder="4455" />
+              </label>
+            </div>
+
+            <label class="field">
+              <span class="field__label">Password WebSocket OBS</span>
+              <div class="input-wrap">
+                <input class="glass-input" id="inp-password" type="password" placeholder="Kosongkan jika tanpa password" />
+                <button class="input-eye" id="btn-toggle-pw" type="button" title="Tampilkan / sembunyikan password">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" />
+                    <circle cx="12" cy="12" r="2.8" />
+                  </svg>
+                </button>
+              </div>
+            </label>
+
+            <label class="field">
+              <span class="field__label">Nama Sumber Mic</span>
+              <input class="glass-input" id="inp-mic" type="text" placeholder="Mic/Aux" />
+            </label>
+
+            <label class="field">
+              <span class="field__label">Nama Sumber Desktop Audio</span>
+              <input class="glass-input" id="inp-desktop" type="text" placeholder="Desktop Audio" />
+            </label>
+
+            <div class="btn-grid">
+              <button class="glass-btn glass-btn--primary" id="btn-save-settings" type="submit">
+                <span class="btn-inner">Simpan ke .env</span>
+              </button>
+              <button class="glass-btn glass-btn--subtle" id="btn-open-env-dir" type="button">
+                <span class="btn-inner">Buka Folder .env</span>
+              </button>
+            </div>
+          </form>
+
+          <p class="hint-text">
+            Perubahan disimpan langsung ke file <strong>.env</strong> di sebelah <strong>MiniPhoneBox.exe</strong>.
+            Beberapa pengaturan OBS (seperti port atau nama sumber audio) akan aktif penuh setelah koneksi ulang / aplikasi dibuka ulang.
+          </p>
+        </div>
+      </section>
+
+      <!-- TAB 3: LOG & TENTANG -->
+      <section class="tab-panel" id="tab-log">
+        <div class="glass-card">
+          <div class="card-head">
+            <span class="card-title">Log Aktivitas</span>
+            <span class="pill pill--muted" id="val-log-count">0 item</span>
+          </div>
+
+          <div class="log-box selectable" id="log-list">
+            <div class="log-empty">Belum ada catatan aktivitas.</div>
+          </div>
+
+          <div class="btn-grid btn-grid--top">
+            <button class="glass-btn" id="btn-copy-log" type="button">
+              <span class="btn-inner">Salin Log</span>
+            </button>
+            <button class="glass-btn glass-btn--subtle" id="btn-clear-log" type="button">
+              <span class="btn-inner">Bersihkan</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="glass-card about-card">
+          <div class="card-head">
+            <span class="card-title">Tentang Aplikasi</span>
+            <span class="pill pill--ok">v0.5.1</span>
+          </div>
+          <p class="about-text">
+            Pendamping desktop lokal untuk remote control OBS Studio dan monitoring sistem Windows dari HP melalui USB (<code>adb reverse</code>) atau Wi-Fi lokal.
+          </p>
+          <div class="about-meta">
+            <span>Flask • OBS WebSocket • pywebview</span>
+            <span>GitHub: Ywonne354/mini-phonebox</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Toast Notifikasi -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="script.js"></script>
+</body>
+</html>
